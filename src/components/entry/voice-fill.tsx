@@ -8,7 +8,7 @@ import { cn } from "@/components/ui/cn";
 import { TextArea } from "@/components/ui/field";
 import { isAdFreeActive } from "@/lib/adfree";
 import { sessionAccessToken } from "@/lib/session-token";
-import { speechSupported, startListening, type SpeechSession } from "@/lib/speech";
+import { joinSpoken, speechSupported, startListening, type SpeechSession } from "@/lib/speech";
 import type { TemplateId } from "@/lib/types";
 import type { VoiceFillResult } from "@/server/entry-fill";
 
@@ -55,7 +55,7 @@ export function VoiceFill({
     const session = startListening({
       onTranscript: (text, isFinal) => {
         if (isFinal) {
-          setTranscript((current) => (current ? `${current} ${text}` : text).trim());
+          setTranscript((current) => joinSpoken(current, text));
           setInterim("");
         } else {
           setInterim(text);
@@ -122,7 +122,7 @@ export function VoiceFill({
       </p>
 
       <TextArea
-        value={listening && interim ? `${transcript} ${interim}`.trim() : transcript}
+        value={listening && interim ? joinSpoken(transcript, interim) : transcript}
         placeholder="今天的事就從一句話開始，例如：早上跑了三公里，中午和同事吃飯聊得很開心，晚上想早點睡…"
         rows={5}
         onChange={(event) => setTranscript(event.target.value)}

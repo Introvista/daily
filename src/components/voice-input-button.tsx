@@ -9,7 +9,8 @@ import { speechSupported, startListening, type SpeechSession } from "@/lib/speec
 const noopSubscribe = () => () => {};
 
 /**
- * 語音輸入鈕。按一下開始聽、再按一下停止，聽到的定稿透過 `onResult` 交給呼叫端。
+ * 語音輸入鈕。按一下開始聽、再按一下停止，中間停頓不會自動結束；
+ * 每定稿一段就透過 `onResult` 交給呼叫端（用 `joinSpoken` 接到既有文字後面）。
  *
  * 只有一顆麥克風圖示，設計上是疊在輸入框的角落，位置交給呼叫端用 `className` 決定
  * （所以這裡不自己設 absolute）。聽的過程與錯誤用圖示左邊的小標籤回報。
