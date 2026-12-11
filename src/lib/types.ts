@@ -362,6 +362,43 @@ export interface DailyState {
   focus: FocusState;
   /** 大家新增的打氣小語（不含系統預設）。離線時用上次拉到的快取。 */
   sharedPepTalks: SharedPepTalk[];
+  /** 個人流水記帳。 */
+  ledger: LedgerState;
+}
+
+/** 記帳分類的收支類型。 */
+export type LedgerEntryType = "income" | "expense";
+
+/** 帳本分類，例如「餐飲」「交通」「薪水」。 */
+export interface LedgerCategory {
+  id: string;
+  name: string;
+  emoji: string;
+  type: LedgerEntryType;
+  archived: boolean;
+  sortOrder: number;
+  createdAt: string;
+  /** 登入同步時用來判斷本機／雲端哪一份較新。 */
+  updatedAt: string;
+}
+
+/** 一筆流水帳。金額一律以整數元儲存，避免浮點誤差。 */
+export interface LedgerEntry {
+  id: string;
+  date: IsoDate;
+  /** 對應的帳本分類 id；未分類為 null。 */
+  categoryId: string | null;
+  amount: number;
+  type: LedgerEntryType;
+  note: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 個人記帳的完整狀態。 */
+export interface LedgerState {
+  categories: LedgerCategory[];
+  entries: LedgerEntry[];
 }
 
 /** 橘色＝現況淺色；藍色＝主色改 #262f8b；深色＝原本的深色模式。 */

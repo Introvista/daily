@@ -14,6 +14,8 @@ import {
   currentUserId,
   deleteCustomMoodRemote,
   deleteEntryRemote,
+  deleteLedgerCategoryRemote,
+  deleteLedgerEntryRemote,
   deleteLineTargetRemote,
   deleteRecipientRemote,
   deleteRoutineRemote,
@@ -24,6 +26,8 @@ import {
   pullRemoteState,
   pushCustomMood,
   pushEntry,
+  pushLedgerCategory,
+  pushLedgerEntry,
   pushLineTarget,
   pushPeriodGoals,
   pushProfileSettings,
@@ -52,6 +56,9 @@ import type {
   FocusRunKind,
   FocusSession,
   IsoDate,
+  LedgerCategory,
+  LedgerEntry,
+  LedgerEntryType,
   LineShareTarget,
   MoodLevel,
   Profile,
@@ -787,6 +794,129 @@ export function settleExpiredFocus(): void {
   if (focusShouldComplete(focusOf(current))) finishFocusSession(true);
 }
 
+// ── 個人流水記帳 ──
+
+export function addLedgerCategory(input: {
+  name: string;
+  emoji: string;
+  type: LedgerEntryType;
+}): void {
+  let created: LedgerCategory | null = null;
+  commit((current) => {
+    const now = new Date().toISOString();
+    const sortOrder =
+      current.ledger.categories.reduce((max, cat) => Math.max(max, cat.sortOrder ?? 0), -1) + 1;
+    const category: LedgerCategory = {
+      id: createId(),
+      name: input.name.trim().slice(0, 20),
+      emoji: input.emoji,
+      type: input.type,
+      archived: false,
+      sortOrder,
+      createdAt: now,
+      updatedAt: now,
+    };
+    created = category;
+    return {
+      ...current,
+      ledger: { ...current.ledger, categories: [...current.ledger.categories, category] },
+    };
+  });
+  if (created && hasSession()) void pushLedgerCategory(created);
+}
+
+export function updateLedgerCategory(
+  id: string,
+  patch: Partial<Omit<LedgerCategory, "id" | "createdAt" | "updatedAt">>,
+): void {
+  let updated: LedgerCategory | null = null;
+  commit((current) => ({
+    ...current,
+    ledger: {
+      ...current.ledger,
+      categories: current.ledger.categories.map((cat) => {
+        if (cat.id !== id) return cat;
+        updated = { ...cat, ...patch, updatedAt: new Date().toISOString() };
+        return updated;
+      }),
+    },
+  }));
+  if (updated && hasSession()) void pushLedgerCategory(updated);
+}
+
+/** 刪除分類時，指向它的流水帳改為未分類（categoryId = null），保留紀錄本身。 */
+export function deleteLedgerCategory(id: string): void {
+  commit((current) => ({
+    ...current,
+    ledger: {
+      categories: current.ledger.categories.filter((cat) => cat.id !== id),
+      entries: current.ledger.entries.map((entry) =>
+        entry.categoryId === id ? { ...entry, categoryId: null } : entry,
+      ),
+    },
+  }));
+  if (hasSession()) void deleteLedgerCategoryRemote(id);
+}
+
+export function addLedgerEntry(input: {
+  date: IsoDate;
+  categoryId: string | null;
+  amount: number;
+  type: LedgerEntryType;
+  note: string;
+}): void {
+  let created: LedgerEntry | null = null;
+  commit((current) => {
+    const now = new Date().toISOString();
+    const entry: LedgerEntry = {
+      id: createId(),
+      date: input.date,
+      categoryId: input.categoryId,
+      amount: Math.max(0, Math.round(input.amount)),
+      type: input.type,
+      note: input.note.trim().slice(0, 100),
+      createdAt: now,
+      updatedAt: now,
+    };
+    created = entry;
+    return {
+      ...current,
+      ledger: { ...current.ledger, entries: [entry, ...current.ledger.entries] },
+    };
+  });
+  if (created && hasSession()) void pushLedgerEntry(created);
+}
+
+export function updateLedgerEntry(
+  id: string,
+  patch: Partial<Omit<LedgerEntry, "id" | "createdAt" | "updatedAt">>,
+): void {
+  let updated: LedgerEntry | null = null;
+  commit((current) => ({
+    ...current,
+    ledger: {
+      ...current.ledger,
+      entries: current.ledger.entries.map((entry) => {
+        if (entry.id !== id) return entry;
+        updated = { ...entry, ...patch, updatedAt: new Date().toISOString() };
+        return updated;
+      }),
+    },
+  }));
+  if (updated && hasSession()) void pushLedgerEntry(updated);
+}
+
+export function deleteLedgerEntry(id: string): void {
+  commit((current) => ({
+    ...current,
+    ledger: {
+      ...current.ledger,
+      entries: current.ledger.entries.filter((entry) => entry.id !== id),
+    },
+  }));
+  if (hasSession()) void deleteLedgerEntryRemote(id);
+}
+
 export function clearDivinationCredits(): void {
   commit((current) => ({
     ...current,
@@ -845,6 +975,12 @@ export interface DailyStore {
   startFocusSession: typeof startFocusSession;
   finishFocusSession: typeof finishFocusSession;
   settleExpiredFocus: typeof settleExpiredFocus;
+  addLedgerCategory: typeof addLedgerCategory;
+  updateLedgerCategory: typeof updateLedgerCategory;
+  deleteLedgerCategory: typeof deleteLedgerCategory;
+  addLedgerEntry: typeof addLedgerEntry;
+  updateLedgerEntry: typeof updateLedgerEntry;
+  deleteLedgerEntry: typeof deleteLedgerEntry;
   replaceState: typeof replaceState;
   resetAll: typeof resetAll;
 }
@@ -894,6 +1030,12 @@ export function useDailyStore(): DailyStore {
     startFocusSession,
     finishFocusSession,
     settleExpiredFocus,
+    addLedgerCategory,
+    updateLedgerCategory,
+    deleteLedgerCategory,
+    addLedgerEntry,
+    updateLedgerEntry,
+    deleteLedgerEntry,
     replaceState,
     resetAll,
   };

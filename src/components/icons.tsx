@@ -279,3 +279,13 @@ export function CloseIcon(props: IconProps) {
     </Icon>
   );
 }
+
+export function WalletIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2" />
+      <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2H5a2 2 0 0 1 0-4h13" />
+      <circle cx="16.5" cy="13" r="1.3" fill="currentColor" stroke="none" />
+    </Icon>
+  );
+}

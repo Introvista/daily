@@ -259,6 +259,7 @@ export function buildDemoState(): DailyState {
     divination: EMPTY_DIVINATION,
     focus: DEFAULT_FOCUS,
     sharedPepTalks: [],
+    ledger: { categories: [], entries: [] },
   };
 }
 
