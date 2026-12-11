@@ -19,6 +19,7 @@ import {
   SparkIcon,
   SunIcon,
   UsersIcon,
+  WalletIcon,
 } from "@/components/icons";
 import { PepTalkBanner } from "@/components/pep-talk-banner";
 import { ProfileAvatar } from "@/components/profile-avatar";
@@ -40,6 +41,7 @@ const NAV_ITEMS = [
   { href: "/focus", label: "專心模式", shortLabel: "專心", Icon: FocusIcon, primary: true, hideInIosApp: false },
   { href: "/insights", label: "回顧", shortLabel: "回顧", Icon: SparkIcon, primary: true, hideInIosApp: false },
   { href: "/shared", label: "被分享紀錄", shortLabel: "被分享", Icon: UsersIcon, primary: true, hideInIosApp: false },
+  { href: "/ledger", label: "記帳", shortLabel: "記帳", Icon: WalletIcon, primary: false, hideInIosApp: false },
   // 手機另有右上角橘色愛心；桌機側欄仍列出。iOS App 內隱藏（App Store 規則）。
   { href: "/support", label: "支持", shortLabel: "支持", Icon: HeartIcon, primary: false, hideInIosApp: true },
   { href: "/settings", label: "設定", shortLabel: "設定", Icon: GearIcon, primary: false, hideInIosApp: false },

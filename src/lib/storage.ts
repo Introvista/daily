@@ -8,6 +8,10 @@ import type {
   DivinationState,
   EntryBlock,
   EntryPhoto,
+  LedgerCategory,
+  LedgerEntry,
+  LedgerEntryType,
+  LedgerState,
   LineSettings,
   LineShareTarget,
   MetricFieldDef,
@@ -43,8 +47,9 @@ export const THEME_KEY = "daily.theme";
  * 14：打氣小語改為系統預設＋全站共享新增。
  * 15：每日目標可各自設定是否出現在分享擷圖。
  * 16：每日目標可調整顯示順序。
+ * 17：個人流水記帳（帳本分類與流水帳）。
  */
-export const STORE_VERSION = 16;
+export const STORE_VERSION = 17;
 
 /** 卜卦：三個月一輪的免費額度，還沒卜過的人第一次就是免費。 */
 export const EMPTY_DIVINATION: DivinationState = {
@@ -56,6 +61,25 @@ export const EMPTY_DIVINATION: DivinationState = {
 
 /** 歷史只留最近幾筆：解讀是整段文字，全部留著會把 localStorage 吃掉。 */
 export const DIVINATION_HISTORY_LIMIT = 10;
+
+/** 記帳的初始狀態。首次使用帶入常用分類，讓使用者一進來就能開始記。 */
+export const EMPTY_LEDGER: LedgerState = {
+  categories: [],
+  entries: [],
+};
+
+/** 首次使用時帶入的預設帳本分類。 */
+const DEFAULT_LEDGER_CATEGORIES: Omit<LedgerCategory, "id" | "createdAt" | "updatedAt" | "sortOrder">[] = [
+  { name: "餐飲", emoji: "🍜", type: "expense", archived: false },
+  { name: "交通", emoji: "🚗", type: "expense", archived: false },
+  { name: "購物", emoji: "🛍️", type: "expense", archived: false },
+  { name: "娛樂", emoji: "🎬", type: "expense", archived: false },
+  { name: "居家", emoji: "🏠", type: "expense", archived: false },
+  { name: "醫療", emoji: "💊", type: "expense", archived: false },
+  { name: "其他支出", emoji: "💸", type: "expense", archived: false },
+  { name: "薪水", emoji: "💰", type: "income", archived: false },
+  { name: "其他收入", emoji: "📈", type: "income", archived: false },
+];
 
 export const DEFAULT_SETTINGS: AppSettings = {
   profile: { name: "", lineUserId: "", avatarUrl: null },
@@ -78,6 +102,7 @@ export const EMPTY_STATE: DailyState = {
   divination: EMPTY_DIVINATION,
   focus: DEFAULT_FOCUS,
   sharedPepTalks: [],
+  ledger: EMPTY_LEDGER,
 };
 
 /** 首次使用時帶入預設的定期事項，讓使用者一進來就能開始書寫。 */
@@ -95,7 +120,21 @@ export function createInitialState(): DailyState {
         updatedAt: createdAt,
       };
     }),
+    ledger: createInitialLedger(),
   };
+}
+
+/** 首次使用時帶入預設的帳本分類，讓使用者一進來就能開始記帳。 */
+function createInitialLedger(): LedgerState {
+  const now = new Date().toISOString();
+  const categories: LedgerCategory[] = DEFAULT_LEDGER_CATEGORIES.map((cat, index) => ({
+    ...cat,
+    id: `default-ledger-${index}`,
+    sortOrder: index,
+    createdAt: now,
+    updatedAt: now,
+  }));
+  return { categories, entries: [] };
 }
 
 /**
@@ -178,6 +217,7 @@ export function normalizeState(value: unknown): DailyState {
           .map(normalizeSharedPepTalk)
           .filter((item): item is SharedPepTalk => item !== null)
       : [],
+    ledger: normalizeLedger(candidate.ledger),
   };
 }
 
@@ -520,6 +560,57 @@ export function normalizeTheme(raw: string | null): ThemePreference {
 export function saveTheme(theme: ThemePreference): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(THEME_KEY, theme);
+}
+
+function normalizeLedger(value: unknown): LedgerState {
+  if (!isRecord(value)) return { ...EMPTY_LEDGER };
+  const categories = Array.isArray(value.categories)
+    ? (value.categories
+        .map(normalizeLedgerCategory)
+        .filter((item): item is LedgerCategory => item !== null) as LedgerCategory[])
+    : [];
+  const entries = Array.isArray(value.entries)
+    ? (value.entries
+        .map(normalizeLedgerEntry)
+        .filter((item): item is LedgerEntry => item !== null) as LedgerEntry[])
+    : [];
+  return { categories, entries };
+}
+
+function normalizeLedgerCategory(value: unknown): LedgerCategory | null {
+  if (!isRecord(value)) return null;
+  if (typeof value.id !== "string" || !value.id) return null;
+  const name = typeof value.name === "string" ? value.name.trim().slice(0, 20) : "";
+  if (!name) return null;
+  const type: LedgerEntryType = value.type === "income" ? "income" : "expense";
+  return {
+    id: value.id,
+    name,
+    emoji: typeof value.emoji === "string" ? value.emoji : "",
+    type,
+    archived: Boolean(value.archived),
+    sortOrder: Number.isFinite(value.sortOrder) ? Number(value.sortOrder) : 0,
+    createdAt: typeof value.createdAt === "string" ? value.createdAt : new Date().toISOString(),
+    updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : new Date().toISOString(),
+  };
+}
+
+function normalizeLedgerEntry(value: unknown): LedgerEntry | null {
+  if (!isRecord(value)) return null;
+  if (typeof value.id !== "string" || !value.id) return null;
+  if (typeof value.date !== "string" || !value.date) return null;
+  const type: LedgerEntryType = value.type === "income" ? "income" : "expense";
+  const amount = Math.max(0, Math.round(Number(value.amount) || 0));
+  return {
+    id: value.id,
+    date: value.date,
+    categoryId: typeof value.categoryId === "string" && value.categoryId ? value.categoryId : null,
+    amount,
+    type,
+    note: typeof value.note === "string" ? value.note.trim().slice(0, 100) : "",
+    createdAt: typeof value.createdAt === "string" ? value.createdAt : new Date().toISOString(),
+    updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : new Date().toISOString(),
+  };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -17,6 +17,9 @@ import type {
   CustomMood,
   DailyState,
   DayEntry,
+  LedgerCategory,
+  LedgerEntry,
+  LedgerState,
   LineShareTarget,
   PeriodGoalMap,
   Profile,
@@ -50,6 +53,7 @@ export interface RemoteState {
   weekGoals: PeriodGoalMap;
   monthGoals: PeriodGoalMap;
   customMoods: CustomMood[];
+  ledger: LedgerState;
 }
 
 /** 登入後把雲端的九張表整批查回來，組成跟本機資料同樣形狀的物件。 */
@@ -67,10 +71,11 @@ export async function pullRemoteState(userId: string): Promise<RemoteState> {
     weekGoals: {},
     monthGoals: {},
     customMoods: [],
+    ledger: { categories: [], entries: [] },
   };
   if (!supabase) return empty;
 
-  const [profileRes, targetsRes, entriesRes, routinesRes, checksRes, goalsRes, moodsRes] =
+  const [profileRes, targetsRes, entriesRes, routinesRes, checksRes, goalsRes, moodsRes, ledgerCatRes, ledgerEntryRes] =
     await Promise.all([
       supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
       supabase.from("line_share_targets").select("*").eq("user_id", userId),
@@ -79,6 +84,8 @@ export async function pullRemoteState(userId: string): Promise<RemoteState> {
       supabase.from("routine_checks").select("*").eq("user_id", userId),
       supabase.from("period_goals").select("*").eq("user_id", userId),
       supabase.from("custom_moods").select("*").eq("user_id", userId),
+      supabase.from("ledger_categories").select("*").eq("user_id", userId),
+      supabase.from("ledger_entries").select("*").eq("user_id", userId),
     ]);
 
   const profileRow = profileRes.data as ProfileRow | null;
@@ -126,6 +133,10 @@ export async function pullRemoteState(userId: string): Promise<RemoteState> {
       level: row.level as CustomMood["level"],
       createdAt: row.created_at,
     })),
+    ledger: {
+      categories: ((ledgerCatRes.data ?? []) as LedgerCategoryRow[]).map(ledgerCategoryFromRow),
+      entries: ((ledgerEntryRes.data ?? []) as LedgerEntryRow[]).map(ledgerEntryFromRow),
+    },
   };
 }
 
@@ -200,6 +211,19 @@ export function mergeStates(local: DailyState, remote: RemoteState, sessionProfi
   // 這裡依「書寫格式＋名稱」併回一份，打勾與內容一起改指過去。
   const deduped = dedupeRoutines(routines, checks, entries);
 
+  const ledgerCategories = mergeByArrayKey(
+    local.ledger.categories,
+    remote.ledger.categories,
+    (c) => c.id,
+    (a, b) => (a.updatedAt >= b.updatedAt ? a : b),
+  );
+  const ledgerEntries = mergeByArrayKey(
+    local.ledger.entries,
+    remote.ledger.entries,
+    (e) => e.id,
+    (a, b) => (a.updatedAt >= b.updatedAt ? a : b),
+  );
+
   return {
     ...local,
     entries: deduped.entries,
@@ -218,6 +242,7 @@ export function mergeStates(local: DailyState, remote: RemoteState, sessionProfi
       line: { targets: lineTargets },
       pepTalk: { visible: remote.pepTalkVisible, quotes: pepTalkQuotes },
     },
+    ledger: { categories: ledgerCategories, entries: ledgerEntries },
   };
 }
 
@@ -265,6 +290,8 @@ export async function pushWholeState(state: DailyState, userId: string): Promise
     ...state.customMoods.map((mood) => pushCustomMood(mood)),
     ...Object.entries(state.weekGoals).map(([key, items]) => pushPeriodGoals("week", key, items)),
     ...Object.entries(state.monthGoals).map(([key, items]) => pushPeriodGoals("month", key, items)),
+    ...state.ledger.categories.map((cat) => pushLedgerCategory(cat)),
+    ...state.ledger.entries.map((entry) => pushLedgerEntry(entry)),
   ]);
 
   const checkRows = Object.entries(state.checks).flatMap(([date, ids]) =>
@@ -667,4 +694,100 @@ interface CustomMoodRow {
   image_url: string | null;
   level: string;
   created_at: string;
+}
+
+// ── 記帳：DB row ↔ 前端型別 ──
+
+interface LedgerCategoryRow {
+  id: string;
+  name: string;
+  emoji: string;
+  type: string;
+  archived: boolean;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+function ledgerCategoryFromRow(row: LedgerCategoryRow): LedgerCategory {
+  return {
+    id: row.id,
+    name: row.name,
+    emoji: row.emoji,
+    type: row.type === "income" ? "income" : "expense",
+    archived: row.archived,
+    sortOrder: Number.isFinite(row.sort_order) ? Number(row.sort_order) : 0,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+interface LedgerEntryRow {
+  id: string;
+  date: string;
+  category_id: string | null;
+  amount: number;
+  type: string;
+  note: string;
+  created_at: string;
+  updated_at: string;
+}
+
+function ledgerEntryFromRow(row: LedgerEntryRow): LedgerEntry {
+  return {
+    id: row.id,
+    date: row.date,
+    categoryId: row.category_id ?? null,
+    amount: Math.max(0, Math.round(Number(row.amount) || 0)),
+    type: row.type === "income" ? "income" : "expense",
+    note: row.note ?? "",
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export async function pushLedgerCategory(category: LedgerCategory): Promise<void> {
+  const supabase = getSupabaseBrowser();
+  const userId = sessionUserId;
+  if (!supabase || !userId) return;
+  const { error } = await supabase.from("ledger_categories").upsert({
+    id: category.id,
+    user_id: userId,
+    name: category.name,
+    emoji: category.emoji,
+    type: category.type,
+    archived: category.archived,
+    sort_order: category.sortOrder ?? 0,
+  });
+  if (error) console.error("[supabase-sync] pushLedgerCategory", error);
+}
+
+export async function deleteLedgerCategoryRemote(id: string): Promise<void> {
+  const supabase = getSupabaseBrowser();
+  if (!supabase || !sessionUserId) return;
+  const { error } = await supabase.from("ledger_categories").delete().eq("id", id);
+  if (error) console.error("[supabase-sync] deleteLedgerCategoryRemote", error);
+}
+
+export async function pushLedgerEntry(entry: LedgerEntry): Promise<void> {
+  const supabase = getSupabaseBrowser();
+  const userId = sessionUserId;
+  if (!supabase || !userId) return;
+  const { error } = await supabase.from("ledger_entries").upsert({
+    id: entry.id,
+    user_id: userId,
+    date: entry.date,
+    category_id: entry.categoryId,
+    amount: entry.amount,
+    type: entry.type,
+    note: entry.note,
+  });
+  if (error) console.error("[supabase-sync] pushLedgerEntry", error);
+}
+
+export async function deleteLedgerEntryRemote(id: string): Promise<void> {
+  const supabase = getSupabaseBrowser();
+  if (!supabase || !sessionUserId) return;
+  const { error } = await supabase.from("ledger_entries").delete().eq("id", id);
+  if (error) console.error("[supabase-sync] deleteLedgerEntryRemote", error);
 }
