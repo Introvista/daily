@@ -9,6 +9,7 @@ import { AuthLocalhostBounce } from "@/components/auth-localhost-bounce";
 import { AdBanner } from "@/components/ad-banner";
 import { FocusLock } from "@/components/focus-lock";
 import {
+  BellIcon,
   CalendarIcon,
   CloseIcon,
   FocusIcon,
@@ -41,6 +42,7 @@ const NAV_ITEMS = [
   { href: "/focus", label: "專心模式", shortLabel: "專心", Icon: FocusIcon, primary: true, hideInIosApp: false },
   { href: "/insights", label: "回顧", shortLabel: "回顧", Icon: SparkIcon, primary: true, hideInIosApp: false },
   { href: "/shared", label: "被分享紀錄", shortLabel: "被分享", Icon: UsersIcon, primary: true, hideInIosApp: false },
+  { href: "/notifications", label: "通知設定", shortLabel: "通知", Icon: BellIcon, primary: false, hideInIosApp: false },
   { href: "/ledger", label: "記帳", shortLabel: "記帳", Icon: WalletIcon, primary: false, hideInIosApp: false },
   // 手機另有右上角橘色愛心；桌機側欄仍列出。iOS App 內隱藏（App Store 規則）。
   { href: "/support", label: "支持", shortLabel: "支持", Icon: HeartIcon, primary: false, hideInIosApp: true },
