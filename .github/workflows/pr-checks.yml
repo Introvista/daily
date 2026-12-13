@@ -45,7 +45,7 @@ jobs:
       - name: 程式風格
         if: ${{ !cancelled() }}
         run: |
-          if ls eslint.config.* .eslintrc* >/dev/null 2>&1; then
+          if compgen -G "eslint.config.*" >/dev/null || compgen -G ".eslintrc*" >/dev/null; then
             npm run lint
           else
             echo "::warning::這個 repo 還沒有 ESLint 設定檔，略過程式風格檢查"
