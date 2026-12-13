@@ -20,11 +20,44 @@ jobs:
     name: test
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
     defaults:
       run:
         working-directory: .
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: 準備比對工具
+        run: |
+          # 既有的錯誤不擋、新增的才擋：檢查沒過時，拿合併目標分支再跑一次，錯誤數沒有變多就只提醒
+          cat > "$RUNNER_TEMP/ratchet.sh" <<'SH'
+          #!/usr/bin/env bash
+          name=$1; kind=$2; shift 2
+          count() {
+            if [ "$kind" = tsc ]; then grep -cE 'error TS[0-9]+' "$1" || true
+            else n=$(grep -oE '\([0-9]+ errors?' "$1" | tail -1 | grep -oE '[0-9]+'); echo "${n:-0}"; fi
+          }
+          "$@" > "$RUNNER_TEMP/head.log" 2>&1; code=$?
+          tail -n 200 "$RUNNER_TEMP/head.log"
+          [ "$code" -eq 0 ] && exit 0
+          head_n=$(count "$RUNNER_TEMP/head.log")
+          if [ -z "$BASE_SHA" ] || [ "$head_n" -eq 0 ]; then echo "::error::${name}沒有通過"; exit "$code"; fi
+          wd=$(pwd); rel=${wd#"$GITHUB_WORKSPACE"}; base="$RUNNER_TEMP/base"
+          [ -d "$base" ] || git -C "$GITHUB_WORKSPACE" worktree add -q --detach "$base" "$BASE_SHA" || { echo "::error::${name}沒有通過（拿不到合併目標分支來比對）"; exit "$code"; }
+          cd "$base$rel" || exit "$code"
+          [ -e node_modules ] || ln -s "$wd/node_modules" node_modules
+          "$@" > "$RUNNER_TEMP/base.log" 2>&1
+          base_n=$(count "$RUNNER_TEMP/base.log")
+          if [ "$head_n" -le "$base_n" ]; then
+            echo "::warning::${name}：有 ${head_n} 個錯誤，合併目標分支原本就有 ${base_n} 個，這張 PR 沒有新增，不擋"
+            exit 0
+          fi
+          echo "::error::${name}：錯誤從 ${base_n} 個變成 ${head_n} 個，這張 PR 新增了錯誤"
+          exit 1
+          SH
+          chmod +x "$RUNNER_TEMP/ratchet.sh"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
@@ -36,9 +69,9 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           if node -e "process.exit(require('./package.json').scripts?.typecheck ? 0 : 1)"; then
-            npm run typecheck
+            "$RUNNER_TEMP/ratchet.sh" 型別檢查 tsc npm run typecheck
           elif [ -f tsconfig.json ]; then
-            npx tsc --noEmit
+            "$RUNNER_TEMP/ratchet.sh" 型別檢查 tsc npx tsc --noEmit
           else
             echo "::notice::沒有 tsconfig.json，略過型別檢查"
           fi
@@ -46,7 +79,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           if compgen -G "eslint.config.*" >/dev/null || compgen -G ".eslintrc*" >/dev/null; then
-            npm run lint
+            "$RUNNER_TEMP/ratchet.sh" 程式風格 eslint npm run lint
           else
             echo "::warning::這個 repo 還沒有 ESLint 設定檔，略過程式風格檢查"
           fi
