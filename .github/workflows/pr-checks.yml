@@ -1,0 +1,138 @@
+# PR 自動檢查（SYNTRA 任務 #42，coding 機設定清單 4.4）
+# test：安裝、型別檢查、程式風格、測試
+# gary：資安掃描（相依套件漏洞、密鑰外洩、程式碼弱點），只看這張 PR 新增的內容
+# 檢查名稱 test、gary 會被分支規則集引用，請不要改名
+name: PR checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: 準備比對工具
+        run: |
+          # 既有的錯誤不擋、新增的才擋：檢查沒過時，拿合併目標分支再跑一次，錯誤數沒有變多就只提醒
+          cat > "$RUNNER_TEMP/ratchet.sh" <<'SH'
+          #!/usr/bin/env bash
+          name=$1; kind=$2; shift 2
+          count() {
+            if [ "$kind" = tsc ]; then grep -cE 'error TS[0-9]+' "$1" || true
+            else n=$(grep -oE '\([0-9]+ errors?' "$1" | tail -1 | grep -oE '[0-9]+'); echo "${n:-0}"; fi
+          }
+          "$@" > "$RUNNER_TEMP/head.log" 2>&1; code=$?
+          tail -n 200 "$RUNNER_TEMP/head.log"
+          [ "$code" -eq 0 ] && exit 0
+          head_n=$(count "$RUNNER_TEMP/head.log")
+          if [ -z "$BASE_SHA" ] || [ "$head_n" -eq 0 ]; then echo "::error::${name}沒有通過"; exit "$code"; fi
+          wd=$(pwd); rel=${wd#"$GITHUB_WORKSPACE"}; base="$RUNNER_TEMP/base"
+          [ -d "$base" ] || git -C "$GITHUB_WORKSPACE" worktree add -q --detach "$base" "$BASE_SHA" || { echo "::error::${name}沒有通過（拿不到合併目標分支來比對）"; exit "$code"; }
+          cd "$base$rel" || exit "$code"
+          [ -e node_modules ] || ln -s "$wd/node_modules" node_modules
+          "$@" > "$RUNNER_TEMP/base.log" 2>&1
+          base_n=$(count "$RUNNER_TEMP/base.log")
+          if [ "$head_n" -le "$base_n" ]; then
+            echo "::warning::${name}：有 ${head_n} 個錯誤，合併目標分支原本就有 ${base_n} 個，這張 PR 沒有新增，不擋"
+            exit 0
+          fi
+          echo "::error::${name}：錯誤從 ${base_n} 個變成 ${head_n} 個，這張 PR 新增了錯誤"
+          exit 1
+          SH
+          chmod +x "$RUNNER_TEMP/ratchet.sh"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ./package-lock.json
+      - name: 安裝套件
+        run: npm ci
+      - name: 型別檢查
+        if: ${{ !cancelled() }}
+        run: |
+          if node -e "process.exit(require('./package.json').scripts?.typecheck ? 0 : 1)"; then
+            "$RUNNER_TEMP/ratchet.sh" 型別檢查 tsc npm run typecheck
+          elif [ -f tsconfig.json ]; then
+            "$RUNNER_TEMP/ratchet.sh" 型別檢查 tsc npx tsc --noEmit
+          else
+            echo "::notice::沒有 tsconfig.json，略過型別檢查"
+          fi
+      - name: 程式風格
+        if: ${{ !cancelled() }}
+        run: |
+          if compgen -G "eslint.config.*" >/dev/null || compgen -G ".eslintrc*" >/dev/null; then
+            "$RUNNER_TEMP/ratchet.sh" 程式風格 eslint npm run lint
+          else
+            echo "::warning::這個 repo 還沒有 ESLint 設定檔，略過程式風格檢查"
+          fi
+      - name: 測試
+        if: ${{ !cancelled() }}
+        run: |
+          if node -e "process.exit(require('./package.json').scripts?.test ? 0 : 1)"; then
+            npm test
+          else
+            echo "::warning::這個 repo 還沒有 test 指令，略過測試"
+          fi
+
+  gary:
+    name: gary
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: 相依套件漏洞（npm audit）
+        working-directory: .
+        run: |
+          set +e
+          npm audit --omit=dev --audit-level=high
+          code=$?
+          set -e
+          if [ "$code" -eq 0 ]; then exit 0; fi
+          # 既有的漏洞只提醒；這張 PR 動到相依套件時才擋
+          if [ -n "$BASE_SHA" ] && git diff --name-only "$BASE_SHA" HEAD -- package.json package-lock.json | grep -q .; then
+            echo "::error::這張 PR 改了相依套件，而且有 high 以上的漏洞"
+            exit 1
+          fi
+          echo "::warning::有 high 以上的既有漏洞（這張 PR 沒有改相依套件，不擋）"
+      - name: 密鑰外洩（gitleaks）
+        if: ${{ !cancelled() }}
+        run: |
+          curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar -xz -C "$RUNNER_TEMP" gitleaks
+          if [ -n "$BASE_SHA" ]; then
+            "$RUNNER_TEMP/gitleaks" git --redact --no-banner --log-opts="$BASE_SHA..$HEAD_SHA" .
+          else
+            echo "::notice::不是 PR，略過（gitleaks 只掃 PR 新增的 commit）"
+          fi
+      - name: 程式碼弱點（Semgrep）
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -z "$BASE_SHA" ]; then echo "::notice::不是 PR，略過"; exit 0; fi
+          pipx install semgrep >/dev/null
+          git checkout --quiet --detach "$HEAD_SHA"
+          semgrep scan --config p/default --error --metrics=off --baseline-commit "$BASE_SHA" --quiet
