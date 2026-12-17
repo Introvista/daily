@@ -155,6 +155,15 @@ export function PlayIcon(props: IconProps) {
   );
 }
 
+/** 停止（實心圓角方塊）。 */
+export function StopIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor" />
+    </Icon>
+  );
+}
+
 export function SkipForwardIcon(props: IconProps) {
   return (
     <Icon {...props}>
