@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useSearchParams } from "next/navigation";
 
 import { CompletionLegend, MonthCalendar } from "@/components/calendar/month-calendar";
 import { ProgressRing } from "@/components/charts/progress-ring";
@@ -24,56 +23,13 @@ import {
 import { routinesDueOn } from "@/lib/routines";
 import { completion, currentStreak, hasContent, monthEntryCount } from "@/lib/stats";
 import { createDayEntry, setMonthGoals, setWeekGoals, useDailyStore } from "@/lib/store";
-import { isDevSite } from "@/lib/dev-env";
 import type { MoodId } from "@/lib/types";
 
 export function CalendarScreen() {
-  const searchParams = useSearchParams();
   const { state, ready, saveEntry, toggleRoutineCheck } = useDailyStore();
   const [monthIso, setMonthIso] = useState(() => startOfMonth(todayIso()));
-  const isDev = isDevSite();
-
-  // Check for dev site errors
-  const error = searchParams.get("error");
-  const message = searchParams.get("message");
 
   if (!ready) return <PageSkeleton />;
-
-  // Handle dev site whitelist denial
-  if (isDev && error === "dev-whitelist-denied") {
-    return (
-      <div className="mx-auto max-w-md px-4 py-16">
-        <EmptyState
-          emoji="🔒"
-          title="不在測試白名單"
-          description="這個帳號不在測試白名單中，dev 站僅限白名單內的 Google 帳號使用。請聯絡管理員取得權限。"
-          action={
-            <TextLink href="/settings">
-              前往設定頁登入 →
-            </TextLink>
-          }
-        />
-      </div>
-    );
-  }
-
-  // Handle dev site login required message
-  if (isDev && message === "dev-login-required") {
-    return (
-      <div className="mx-auto max-w-md px-4 py-16">
-        <EmptyState
-          emoji="🔐"
-          title="需要登入"
-          description="Dev 站需要先登入才能使用，請使用已在測試白名單中的 Google 帳號登入。"
-          action={
-            <TextLink href="/settings">
-              前往登入 →
-            </TextLink>
-          }
-        />
-      </div>
-    );
-  }
 
   const today = todayIso();
 

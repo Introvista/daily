@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { SIGN_OUT_CONFIRM, maskLineUserId, performSignOut } from "@/lib/account";
+import { DEV_PASSWORD_LOGIN } from "@/lib/dev-login";
 import { signInWithLine } from "@/lib/line-auth";
 import type { Profile } from "@/lib/types";
 
@@ -60,6 +62,15 @@ export function AccountFooter({
           {busy ? "前往 LINE…" : "用 LINE 登入"}
         </Button>
         {error ? <p className="mt-2 text-[13px] text-ink-muted">{error}</p> : null}
+        {DEV_PASSWORD_LOGIN ? (
+          <Link
+            href="/settings"
+            onClick={onNavigate}
+            className="mt-2 block text-[13px] text-ink-muted underline"
+          >
+            DEV 測試登入（帳號密碼）
+          </Link>
+        ) : null}
       </div>
     );
   }
