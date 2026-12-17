@@ -29,6 +29,8 @@ import { hasSession } from "@/lib/supabase-sync";
 import { isShareId } from "@/lib/storage";
 import { prepareDayImage, revokePreparedImage, type PreparedDayImage } from "@/lib/share-image";
 import { signInWithLine } from "@/lib/line-auth";
+import { isDevSite } from "@/lib/dev-env";
+import { signInWithGoogle } from "@/lib/google-auth";
 import { DEFAULT_PEP_TALKS } from "@/lib/pep-talk";
 import { hasContent } from "@/lib/stats";
 import {
@@ -155,9 +157,12 @@ function AccountPanel({
   onMessage: (message: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const [busyType, setBusyType] = useState<"line" | "google" | null>(null);
   const loggedIn = Boolean(profile.lineUserId);
+  const isDev = isDevSite();
 
-  const login = async () => {
+  const loginWithLine = async () => {
+    setBusyType("line");
     setBusy(true);
     try {
       const result = await signInWithLine();
@@ -167,6 +172,21 @@ function AccountPanel({
       onMessage("LINE 登入沒有成功，請稍後再試。");
     } finally {
       setBusy(false);
+      setBusyType(null);
+    }
+  };
+
+  const loginWithGoogle = async () => {
+    setBusyType("google");
+    setBusy(true);
+    try {
+      await signInWithGoogle();
+      // redirect：瀏覽器會整頁轉去 Google 的登入頁，回來後由 app-shell 偵測 session 並同步資料。
+    } catch {
+      onMessage("Google 登入沒有成功，請稍後再試。");
+    } finally {
+      setBusy(false);
+      setBusyType(null);
     }
   };
 
@@ -182,12 +202,31 @@ function AccountPanel({
     <>
       <SectionHeading
         title="帳號"
-        description="只支援 LINE 登入。登入後會帶入名稱與頭貼。"
+        description={isDev ? "Dev 站支援 Google 登入（測試白名單）或 LINE 登入。" : "只支援 LINE 登入。登入後會帶入名稱與頭貼。"}
         action={
           loggedIn ? undefined : (
-            <Button type="button" size="sm" className="shrink-0" disabled={busy} onClick={() => void login()}>
-              {busy ? "前往 LINE…" : "用 LINE 登入"}
-            </Button>
+            <div className="flex gap-2">
+              {isDev && (
+                <Button 
+                  type="button" 
+                  size="sm" 
+                  className="shrink-0" 
+                  disabled={busy && busyType !== "line" && busyType !== "google"} 
+                  onClick={() => void loginWithGoogle()}
+                >
+                  {busyType === "google" ? "前往 Google…" : "Google 登入"}
+                </Button>
+              )}
+              <Button 
+                type="button" 
+                size="sm" 
+                className="shrink-0" 
+                disabled={busy && busyType !== "google" && busyType !== "line"} 
+                onClick={() => void loginWithLine()}
+              >
+                {busyType === "line" ? "前往 LINE…" : "LINE 登入"}
+              </Button>
+            </div>
           )
         }
       />
