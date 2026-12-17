@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-import { ImageIcon, LinkIcon, ShareIcon, TrashIcon } from "@/components/icons";
+import { BellIcon, ImageIcon, LinkIcon, ShareIcon, TrashIcon } from "@/components/icons";
 import { ShareDayDialog } from "@/components/share-day-dialog";
 import { ProfileAvatar } from "@/components/profile-avatar";
 import { Button } from "@/components/ui/button";
@@ -114,6 +114,8 @@ export function SettingsScreen({
       <AdFreeCard paymentReady={paymentReady} notice={adFreeNotice} />
 
       <ShareTargetsCard />
+
+      <NotificationSettingsCard />
 
       <ShareCard />
 
@@ -801,6 +803,123 @@ function ShareCard() {
       </form>
 
       {note ? <p className="mt-3 text-[13px] text-accent">{note}</p> : null}
+    </Card>
+  );
+}
+
+function NotificationSettingsCard() {
+  const [testNotificationState, setTestNotificationState] = useState<"idle" | "sending" | "sent">("idle");
+  const [testMessage, setTestMessage] = useState<string | null>(null);
+
+  const sendTestNotification = async () => {
+    setTestNotificationState("sending");
+    setTestMessage(null);
+
+    // Simulate notification sending delay
+    setTimeout(() => {
+      // Check if browser supports notifications
+      if (!("Notification" in window)) {
+        setTestMessage("瀏覽器不支援通知功能");
+        setTestNotificationState("idle");
+        return;
+      }
+
+      // Request permission if needed
+      if (Notification.permission === "default") {
+        Notification.requestPermission().then((permission) => {
+          if (permission === "granted") {
+            showTestNotification();
+          } else {
+            setTestMessage("請在瀏覽器設定中允許通知");
+            setTestNotificationState("idle");
+          }
+        });
+      } else if (Notification.permission === "granted") {
+        showTestNotification();
+      } else {
+        setTestMessage("請在瀏覽器設定中允許通知");
+        setTestNotificationState("idle");
+      }
+    }, 1000);
+  };
+
+  const showTestNotification = () => {
+    const notification = new Notification("要記得做什麼~~", {
+      body: "這是一則測試通知，時間到會提醒您完成今日目標！",
+      icon: "/favicon.ico",
+      badge: "/favicon.ico",
+      tag: "daily-test",
+    });
+
+    notification.onclick = () => {
+      notification.close();
+      window.focus();
+    };
+
+    // Auto close after 5 seconds
+    setTimeout(() => {
+      notification.close();
+    }, 5000);
+
+    setTestMessage("測試通知已發送！");
+    setTestNotificationState("sent");
+
+    // Reset state after 3 seconds
+    setTimeout(() => {
+      setTestNotificationState("idle");
+      setTestMessage(null);
+    }, 3000);
+  };
+
+  return (
+    <Card className="px-4 py-4 sm:px-5">
+      <SectionHeading
+        title="通知設定"
+        description="測試通知功能，確保您能收到每日提醒。"
+      />
+
+      <div className="mt-4 space-y-3">
+        <div className="bg-surface border border-line-strong rounded-xl p-4">
+          <p className="text-sm text-ink mb-3">
+            💡 按下測試按鈕後，您的手機或電腦會收到一則測試通知。
+          </p>
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="font-medium text-ink">測試通知</h4>
+              <p className="text-xs text-ink-muted mt-1">模擬每日提醒通知</p>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={testNotificationState !== "idle"}
+              onClick={() => void sendTestNotification()}
+              className="flex items-center gap-2"
+            >
+              <BellIcon className="size-4" />
+              {testNotificationState === "sending" ? "發送中…" : 
+               testNotificationState === "sent" ? "已發送" : "測試通知"}
+            </Button>
+          </div>
+        </div>
+
+        {testMessage && (
+          <div className="bg-accent/10 border border-accent/20 rounded-lg p-3">
+            <p className="text-sm text-accent">{testMessage}</p>
+          </div>
+        )}
+
+        <div className=" rounded-lg border border-line p-3 bg-paper-tint">
+          <p className="text-xs text-ink-subtle">
+            如果沒有收到通知，請檢查：
+          </p>
+          <ul className="text-xs text-ink-subtle mt-1.5 space-y-1">
+            <li>• 瀏覽器通知權限已開啟</li>
+            <li>• 系統設定允許此網站發送通知</li>
+            <li>• 裝置音效與震動功能正常</li>
+          </ul>
+        </div>
+      </div>
     </Card>
   );
 }
