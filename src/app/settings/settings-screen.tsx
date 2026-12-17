@@ -30,7 +30,7 @@ import { hasSession } from "@/lib/supabase-sync";
 import { isShareId } from "@/lib/storage";
 import { prepareDayImage, revokePreparedImage, type PreparedDayImage } from "@/lib/share-image";
 import { signInWithLine } from "@/lib/line-auth";
-import { isDevSite } from "@/lib/dev-env";
+import { isDevSite } from "@/lib/dev-gate";
 import { signInWithGoogle } from "@/lib/google-auth";
 import { DEFAULT_PEP_TALKS } from "@/lib/pep-talk";
 import { hasContent } from "@/lib/stats";
