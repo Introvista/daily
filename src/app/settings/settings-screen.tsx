@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { DevPasswordLogin } from "@/components/dev-password-login";
 import { ImageIcon, LinkIcon, ShareIcon, TrashIcon } from "@/components/icons";
 import { ShareDayDialog } from "@/components/share-day-dialog";
 import { ProfileAvatar } from "@/components/profile-avatar";
@@ -211,7 +212,9 @@ function AccountPanel({
             {busy ? "登出中…" : "登出"}
           </Button>
         </div>
-      ) : null}
+      ) : (
+        <DevPasswordLogin className="mt-4 max-w-sm" />
+      )}
     </>
   );
 }

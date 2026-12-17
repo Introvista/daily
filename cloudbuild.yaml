@@ -17,6 +17,7 @@ steps:
       - --build-arg=NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${_SUPABASE_PUBLISHABLE_KEY}
       - --build-arg=NEXT_PUBLIC_ADSENSE_CLIENT=${_ADSENSE_CLIENT}
       - --build-arg=NEXT_PUBLIC_ADSENSE_SLOT=${_ADSENSE_SLOT}
+      - --build-arg=NEXT_PUBLIC_DEV_PASSWORD_LOGIN=${_DEV_PASSWORD_LOGIN}
       - --tag=${_IMAGE}
       - .
 
@@ -49,3 +50,5 @@ substitutions:
   _ADSENSE_SLOT: ""
   # 空的＝只建置不部署
   _DEPLOY_SERVICE: ""
+  # 只有 dev 觸發條件會帶 1（帳密測試登入、不回報訪客統計）；空的＝正式站行為不變
+  _DEV_PASSWORD_LOGIN: ""
