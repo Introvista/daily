@@ -10,6 +10,7 @@ import { Field, TextArea, TextInput } from "@/components/ui/field";
 import { Card, Chip, PageHeading, SectionHeading, TextLink } from "@/components/ui/surfaces";
 import { startCreditCheckout } from "@/lib/credit-checkout";
 import { formatFullDate, toIsoDate } from "@/lib/date";
+import { joinSpoken } from "@/lib/speech";
 import type { CreditPack } from "@/lib/divination-credits";
 import { FREE_INTERVAL_MONTHS, quotaStatus, type QuotaStatus } from "@/lib/divination-quota";
 import {
@@ -853,8 +854,15 @@ function QuestionStage({
   onBack: () => void;
   onNext: () => void;
 }) {
+  // 語音會一段一段定稿，兩段可能在同一次畫面更新前接連送到，用 ref 接在最新的文字後面才不會掉字。
+  const questionRef = useRef(question);
+  useEffect(() => {
+    questionRef.current = question;
+  }, [question]);
   const appendSpoken = (text: string) => {
-    onQuestionChange((question + text).slice(0, 200));
+    const next = joinSpoken(questionRef.current, text).slice(0, 200);
+    questionRef.current = next;
+    onQuestionChange(next);
   };
 
   return (
