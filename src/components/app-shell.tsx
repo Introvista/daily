@@ -124,7 +124,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, []);
 
   // LINE 選人頁只要跳出選人畫面再回網頁，不要載入天天的側欄與廣告。
-  if (pathname.startsWith("/line-pick")) {
+  // DEV 站登入頁也一樣：還沒通過白名單，選單連到的頁面都開不了。
+  if (pathname.startsWith("/line-pick") || pathname === "/dev-login") {
     return <>{children}</>;
   }
 

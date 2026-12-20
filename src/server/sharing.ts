@@ -8,7 +8,6 @@
 
 import { createInviteCode, STANDING_INVITE_NAME } from "@/lib/storage";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { checkDevWhitelist, shouldEnforceDevWhitelist } from "@/server/dev-whitelist";
 import type { DayEntry, SharedJournal, ShareScope } from "@/lib/types";
 
 export type AuthResult =
@@ -22,19 +21,6 @@ export async function requireUser(request: Request): Promise<AuthResult> {
 
   const { data, error } = await getSupabaseAdmin().auth.getUser(token);
   if (error || !data.user) return { ok: false, status: 401, error: "登入已過期，請重新登入。" };
-  
-  // Check dev whitelist if enforcement is enabled
-  if (shouldEnforceDevWhitelist()) {
-    const allowed = await checkDevWhitelist(data.user.email ?? null);
-    if (!allowed) {
-      return { 
-        ok: false, 
-        status: 403, 
-        error: "這個帳號不在測試白名單，請聯絡管理員。" 
-      };
-    }
-  }
-  
   return { ok: true, userId: data.user.id, email: data.user.email ?? null };
 }
 

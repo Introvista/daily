@@ -2,6 +2,10 @@
 #
 # 用設定檔而不是 `gcloud builds submit --tag`，是因為 --tag 沒有辦法帶 --build-arg，
 # 而 NEXT_PUBLIC_* 是建置期就寫進 bundle 的值，只在 Cloud Run 設執行期環境變數不會生效。
+#
+# 從 SYNTRA 按鈕部署（Cloud Build 觸發條件）：設定 _DEPLOY_SERVICE（daily-dev／daily）時，
+# 建置完會直接把這次的映像部署到那個 Cloud Run 服務。只換映像：Cloud Run 服務上原有的環境變數與密鑰都保留，不會被清掉。
+# 不設（預設空的）＝和以前一樣只建置。dev 觸發條件請把 _IMAGE 改成 …/web:dev，才不會蓋掉正式站用的 :latest。
 
 steps:
   - name: gcr.io/cloud-builders/docker
@@ -13,8 +17,24 @@ steps:
       - --build-arg=NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${_SUPABASE_PUBLISHABLE_KEY}
       - --build-arg=NEXT_PUBLIC_ADSENSE_CLIENT=${_ADSENSE_CLIENT}
       - --build-arg=NEXT_PUBLIC_ADSENSE_SLOT=${_ADSENSE_SLOT}
+      - --build-arg=NEXT_PUBLIC_DEV_PASSWORD_LOGIN=${_DEV_PASSWORD_LOGIN}
       - --tag=${_IMAGE}
       - .
+
+  # 部署前要先推上去（最下面的 images: 是全部步驟跑完才推）
+  - name: gcr.io/cloud-builders/docker
+    args: [push, "${_IMAGE}"]
+
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        if [ -z "${_DEPLOY_SERVICE}" ]; then
+          echo "沒有設定 _DEPLOY_SERVICE：只建置，不部署"
+          exit 0
+        fi
+        gcloud run deploy "${_DEPLOY_SERVICE}" --image "${_IMAGE}" --region asia-east1 --platform managed --quiet
 
 images:
   - ${_IMAGE}
@@ -28,3 +48,7 @@ substitutions:
   # 沒申請 AdSense 之前可以是空的，頁面仍會留廣告位置。
   _ADSENSE_CLIENT: ""
   _ADSENSE_SLOT: ""
+  # 空的＝只建置不部署
+  _DEPLOY_SERVICE: ""
+  # 只有 dev 觸發條件會帶 1（帳密測試登入、不回報訪客統計）；空的＝正式站行為不變
+  _DEV_PASSWORD_LOGIN: ""

@@ -15,6 +15,8 @@ type Props = {
 }
 
 function analyticsOrigin(explicit?: string): string | null {
+  // DEV 環境（帳密測試登入開著）不回報，以免測試流量污染正式統計。
+  if (process.env.NEXT_PUBLIC_DEV_PASSWORD_LOGIN === '1') return null
   const env = (explicit || process.env.NEXT_PUBLIC_SITE_ANALYTICS_ORIGIN || '').trim().replace(/\/$/, '')
   if (env) return env
   if (typeof window !== 'undefined') {

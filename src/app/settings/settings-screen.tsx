@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { DevPasswordLogin } from "@/components/dev-password-login";
 import { ImageIcon, LinkIcon, ShareIcon, TrashIcon } from "@/components/icons";
 import { ShareDayDialog } from "@/components/share-day-dialog";
 import { ProfileAvatar } from "@/components/profile-avatar";
@@ -29,7 +30,7 @@ import { hasSession } from "@/lib/supabase-sync";
 import { isShareId } from "@/lib/storage";
 import { prepareDayImage, revokePreparedImage, type PreparedDayImage } from "@/lib/share-image";
 import { signInWithLine } from "@/lib/line-auth";
-import { isDevSite } from "@/lib/dev-env";
+import { isDevSite } from "@/lib/dev-gate";
 import { signInWithGoogle } from "@/lib/google-auth";
 import { DEFAULT_PEP_TALKS } from "@/lib/pep-talk";
 import { hasContent } from "@/lib/stats";
@@ -250,7 +251,9 @@ function AccountPanel({
             {busy ? "登出中…" : "登出"}
           </Button>
         </div>
-      ) : null}
+      ) : (
+        <DevPasswordLogin className="mt-4 max-w-sm" />
+      )}
     </>
   );
 }
